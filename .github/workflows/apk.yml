@@ -15,11 +15,20 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: unzip -q yaad-app.zip
-      - run: npm ci && npx expo prebuild -p android --no-install
+      - name: App settings
         working-directory: yaad
-      - run: ./gradlew assembleRelease
+        run: |
+          node -e 'const fs=require("fs");const a=require("./app.json");a.expo.android.versionCode=Number(process.env.GITHUB_RUN_NUMBER);a.expo.android.blockedPermissions=["android.permission.SYSTEM_ALERT_WINDOW","android.permission.READ_EXTERNAL_STORAGE","android.permission.WRITE_EXTERNAL_STORAGE"];fs.writeFileSync("app.json",JSON.stringify(a))'
+          npm ci
+          npx expo prebuild -p android --no-install
+      - run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
         working-directory: yaad/android
-      - run: cp yaad/android/app/build/outputs/apk/release/app-release.apk Yaad.apk
+      - name: Sign with own key
+        run: |
+          cp yaad/android/app/build/outputs/apk/release/app-release.apk Yaad.apk
+          keytool -genkeypair -keystore y.keystore -storepass yaad123456 -keypass yaad123456 -alias yaad -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Yaad"
+          TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $TOOLS/apksigner sign --ks y.keystore --ks-pass pass:yaad123456 Yaad.apk
       - run: gh release create "v${{ github.run_number }}" Yaad.apk --title Yaad --notes APK
         env:
           GH_TOKEN: ${{ github.token }}
